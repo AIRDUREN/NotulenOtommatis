@@ -220,6 +220,9 @@
     .hint { font-size: 0.74rem; color: var(--text-muted); margin-top: 3px; }
     .audio-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; margin-bottom: 8px; }
     .recording-active { background: #dc2626 !important; color: #fff !important; animation: pulse 1.2s infinite; }
+    .recorder-status { background:#eff6ff; border:1px solid #bfdbfe; border-radius:7px; padding:9px 10px; margin:8px 0; font-size:.82rem; }
+    .recorder-time { font-size:1.25rem; font-weight:700; color:#1e3a8a; font-variant-numeric:tabular-nums; }
+    .recorder-note { color:#6b7280; font-size:.73rem; margin-top:5px; line-height:1.4; }
 
     @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
 
@@ -321,12 +324,15 @@
   <div id="authOverlay" class="auth-overlay">
     <form class="auth-card" onsubmit="handleLoginSubmit(event)">
       <h2>Login Generator Notulensi</h2>
-      <p>Masukkan password akses untuk membuka Generator Notulensi Desa Air Duren.</p>
+      <p>Masuk menggunakan akun yang terdaftar pada Spreadsheet Pengguna.</p>
       <div class="auth-input-wrap">
-        <input type="password" id="loginPasswordInput" placeholder="Masukkan password..." autocomplete="current-password" required />
+        <input type="text" id="loginUsernameInput" placeholder="Username" autocomplete="username" required style="padding-right:12px;" />
+      </div>
+      <div class="auth-input-wrap">
+        <input type="password" id="loginPasswordInput" placeholder="Password" autocomplete="current-password" required />
         <button type="button" class="auth-toggle-btn" onclick="togglePasswordVisibility()">Lihat</button>
       </div>
-      <div id="authError" class="auth-error">Password salah. Silakan coba lagi.</div>
+      <div id="authError" class="auth-error">Username atau password salah.</div>
       <button type="submit" class="btn btn-primary" style="width:100%;">Masuk ke Generator</button>
     </form>
   </div>
@@ -342,6 +348,7 @@
       </div>
       <div class="toolbar-actions">
         <button type="button" class="btn btn-light" onclick="logoutGenerator()">Kunci / Keluar</button>
+        <button type="button" class="btn btn-light" onclick="saveNotulenToDrive()">Simpan ke Google Drive</button>
         <button type="button" class="btn btn-light" onclick="clearAllData()">Kosongkan Form</button>
         <button type="button" class="btn btn-white" onclick="exportToWord()">Unduh Word (.doc)</button>
         <button type="button" class="btn btn-white" onclick="window.print()">Cetak / Simpan PDF</button>
@@ -401,17 +408,34 @@
         <div class="section-box">
           <h2>3. Rekaman Suara & Bahan Hasil Rapat</h2>
           <div class="form-group">
-            <label for="audioFile">Unggah Berkas Rekaman Suara (.mp3, .wav, .m4a)</label>
-            <input type="file" id="audioFile" accept="audio/*" onchange="handleAudioFile(event)" />
-            <audio id="audioPlayer" controls style="width:100%; margin-top:6px; display:none;"></audio>
-          </div>
-          <div class="audio-controls">
-            <button type="button" id="btnDictate" class="btn btn-secondary" onclick="toggleDictation()">Mulai Dikte Suara (id-ID)</button>
-            <button type="button" class="btn btn-primary" onclick="generatePointersFromTranscript()">Olah Menjadi Pointer 1, 2, 3...</button>
+            <label>Rekam Rapat Langsung</label>
+            <div class="recorder-status">
+              <div id="recorderState">Status: Belum merekam</div>
+              <div class="recorder-time" id="recorderTimer">00:00:00</div>
+              <div class="recorder-note">Rekaman tersimpan di browser setelah tombol Selesai ditekan. Usahakan tab tetap terbuka selama rapat.</div>
+            </div>
+            <div class="audio-controls">
+              <button type="button" id="btnStartRecord" class="btn btn-danger" onclick="startAudioRecording()">● Rekam</button>
+              <button type="button" id="btnPauseRecord" class="btn btn-outline" onclick="pauseAudioRecording()" disabled>Jeda</button>
+              <button type="button" id="btnResumeRecord" class="btn btn-outline" onclick="resumeAudioRecording()" disabled>Lanjutkan</button>
+              <button type="button" id="btnStopRecord" class="btn btn-primary" onclick="stopAudioRecording()" disabled>Selesai</button>
+            </div>
           </div>
           <div class="form-group">
+            <label for="audioFile">Atau Unggah File Rekaman (.mp3, .wav, .m4a, .webm)</label>
+            <input type="file" id="audioFile" accept="audio/*" onchange="handleAudioFile(event)" />
+            <audio id="audioPlayer" controls style="width:100%; margin-top:6px; display:none;"></audio>
+            <div id="audioInfo" class="hint">Belum ada file audio dipilih.</div>
+          </div>
+          <div class="audio-controls">
+            <button type="button" id="btnTranscribeAudio" class="btn btn-secondary" onclick="transcribeSelectedAudio()">Ubah Audio Menjadi Teks</button>
+            <button type="button" id="btnDictate" class="btn btn-outline" onclick="toggleDictation()">Dikte Langsung (id-ID)</button>
+            <button type="button" class="btn btn-primary" onclick="generatePointersFromTranscript()">Olah Menjadi Pointer 1, 2, 3...</button>
+          </div>
+          <div class="recorder-note">Catatan: fitur transkripsi otomatis file audio memerlukan alamat layanan transkripsi AI pada pengaturan kode. Perekaman, unggah, dan pemutar audio dapat digunakan langsung.</div>
+          <div class="form-group">
             <label for="inputTranscript">Transkrip Rekaman / Catatan Pembahasan</label>
-            <textarea id="inputTranscript" rows="5" placeholder="Tempel transkrip rekaman suara atau gunakan Dikte Suara..."></textarea>
+            <textarea id="inputTranscript" rows="7" placeholder="Hasil transkrip akan muncul di sini. Anda juga dapat menempel atau mengedit teks secara manual..."></textarea>
           </div>
         </div>
 
@@ -577,8 +601,14 @@
 
   <script>
     // UBAH PASSWORD AKSES GENERATOR SECARA MANUAL DI SINI
-    const GENERATOR_ACCESS_PASSWORD = 'AIRDUREN2026';
-    const SESSION_AUTH_KEY = 'NOTULEN_AUTH_OK_V1';
+    // Tempel URL Web App Apps Script setelah deployment.
+    const GOOGLE_SCRIPT_URL = 'AKfycbxsohf1nLItgUE4fHlagV4SMpgnVgtqkyTLtQeijUF0XISavj9xIKNqmrBGULoXwiEy';
+    // Isi dengan URL layanan transkripsi AI (misalnya endpoint Apps Script/backend) setelah disiapkan.
+    // Jangan menaruh API key rahasia langsung di file HTML/GitHub Pages.
+    const TRANSCRIPTION_ENDPOINT = '';
+    const SESSION_AUTH_KEY = 'NOTULEN_AUTH_USER_V1';
+    let loggedInUsername = '';
+    let loggedInDisplayName = ''; 
 
     const STORAGE_KOP_KEY = 'KOP_DESA_AIR_DUREN_PERMANENT_V1';
     const MAX_PHOTOS = 6;
@@ -592,36 +622,54 @@
     let notulenSignatureDataUrl = '';
     let recognition = null;
     let isRecording = false;
+    let mediaRecorder = null;
+    let recordedAudioChunks = [];
+    let selectedAudioFile = null;
+    let recordingStartedAt = 0;
+    let recordingElapsedMs = 0;
+    let recordingTimerInterval = null;
+    let currentAudioUrl = '';
 
     const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
     const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
     function syncAuthState() {
-      const isAuthenticated = sessionStorage.getItem(SESSION_AUTH_KEY) === '1';
+      const isAuthenticated = !!sessionStorage.getItem(SESSION_AUTH_KEY);
       const overlay = document.getElementById('authOverlay');
       const shell = document.getElementById('appShell');
-      if (isAuthenticated) {
-        overlay.style.display = 'none';
-        shell.classList.remove('locked');
-      } else {
-        overlay.style.display = 'flex';
-        shell.classList.add('locked');
-      }
+      if (isAuthenticated) { overlay.style.display = 'none'; shell.classList.remove('locked'); }
+      else { overlay.style.display = 'flex'; shell.classList.add('locked'); }
     }
 
     function handleLoginSubmit(event) {
       event.preventDefault();
-      const input = document.getElementById('loginPasswordInput');
+      const username = document.getElementById('loginUsernameInput').value.trim();
+      const password = document.getElementById('loginPasswordInput').value;
       const errorEl = document.getElementById('authError');
-      if (input.value === GENERATOR_ACCESS_PASSWORD) {
-        sessionStorage.setItem(SESSION_AUTH_KEY, '1');
-        errorEl.style.display = 'none';
-        input.value = '';
-        syncAuthState();
-      } else {
-        errorEl.style.display = 'block';
-        input.focus();
+      if (!GOOGLE_SCRIPT_URL.startsWith('https://script.google.com/macros/s/')) {
+        errorEl.textContent = 'URL Google Apps Script belum dipasang pada konfigurasi HTML.';
+        errorEl.style.display = 'block'; return;
       }
+      errorEl.textContent = 'Memeriksa akun...'; errorEl.style.display = 'block';
+      const callbackName = 'loginCallback_' + Date.now();
+      const script = document.createElement('script');
+      const timeout = setTimeout(() => { cleanup(); errorEl.textContent = 'Tidak dapat menghubungi Google Spreadsheet. Periksa URL dan deployment Apps Script.'; }, 15000);
+      function cleanup(){ clearTimeout(timeout); if(script.parentNode) script.parentNode.removeChild(script); try{delete window[callbackName];}catch(e){} }
+      window[callbackName] = function(result) {
+        cleanup();
+        if (result && result.ok) {
+          loggedInUsername = username; loggedInDisplayName = result.name || username;
+          sessionStorage.setItem(SESSION_AUTH_KEY, username);
+          sessionStorage.setItem('NOTULEN_AUTH_NAME_V1', loggedInDisplayName);
+          errorEl.style.display = 'none';
+          document.getElementById('loginUsernameInput').value = '';
+          document.getElementById('loginPasswordInput').value = '';
+          syncAuthState();
+        } else { errorEl.textContent = 'Username atau password salah, atau akun tidak aktif.'; errorEl.style.display = 'block'; document.getElementById('loginPasswordInput').focus(); }
+      };
+      script.onerror = function(){ cleanup(); errorEl.textContent = 'Gagal menghubungi server login.'; };
+      script.src = GOOGLE_SCRIPT_URL + '?action=login&username=' + encodeURIComponent(username) + '&password=' + encodeURIComponent(password) + '&callback=' + callbackName;
+      document.body.appendChild(script);
     }
 
     function togglePasswordVisibility() {
@@ -638,9 +686,34 @@
 
     function logoutGenerator() {
       sessionStorage.removeItem(SESSION_AUTH_KEY);
+      sessionStorage.removeItem('NOTULEN_AUTH_NAME_V1');
       document.getElementById('authError').style.display = 'none';
       syncAuthState();
-      document.getElementById('loginPasswordInput').focus();
+      document.getElementById('loginUsernameInput').focus();
+    }
+
+    function saveNotulenToDrive() {
+      if (!sessionStorage.getItem(SESSION_AUTH_KEY)) { alert('Silakan login terlebih dahulu.'); return; }
+      const title = document.getElementById('inputDocTitle').value.trim() || 'NOTULENSI KEGIATAN';
+      const date = document.getElementById('inputDate').value || '';
+      const payload = {
+        action: 'saveNotulen', username: sessionStorage.getItem(SESSION_AUTH_KEY),
+        title: title, date: date,
+        agenda: document.getElementById('inputAgenda').value.trim(),
+        place: document.getElementById('inputPlace').value.trim(),
+        meetingTime: document.getElementById('inputTime').value.trim(),
+        attendees: document.getElementById('inputAttendees').value.trim(),
+        documentNumber: document.getElementById('inputDocNumber').value.trim(),
+        pointers: pointersData,
+        html: '<html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:11pt;line-height:1.5} .a4-page{width:210mm;min-height:297mm;padding:30mm;box-sizing:border-box} .hasil-list li{text-align:justify;margin-bottom:6pt}</style></head><body>' + document.getElementById('mainDocumentPage').outerHTML + (document.getElementById('photoDocumentPage').style.display !== 'none' ? document.getElementById('photoDocumentPage').outerHTML : '') + '</body></html>'
+      };
+      const form = document.createElement('form');
+      form.method = 'POST'; form.action = GOOGLE_SCRIPT_URL; form.target = 'notulenSaveFrame'; form.style.display = 'none';
+      const field = document.createElement('textarea'); field.name = 'payload'; field.value = JSON.stringify(payload); form.appendChild(field);
+      let frame = document.getElementById('notulenSaveFrame');
+      if (!frame) { frame = document.createElement('iframe'); frame.name = 'notulenSaveFrame'; frame.id = 'notulenSaveFrame'; frame.style.display = 'none'; document.body.appendChild(frame); }
+      document.body.appendChild(form); form.submit(); form.remove();
+      alert('Permintaan penyimpanan dikirim. Periksa sheet Arsip Notulensi dan folder Google Drive setelah beberapa saat.');
     }
 
     function formatIndonesianDate(isoDateStr) {
@@ -745,12 +818,139 @@
       reader.readAsDataURL(file);
     }
 
-    function handleAudioFile(event) {
-      const file = event.target.files[0];
+    function setAudioForPreview(file, sourceLabel) {
+      if (!file) return;
+      selectedAudioFile = file;
       const player = document.getElementById('audioPlayer');
-      if (!file) { player.style.display = 'none'; return; }
-      player.src = URL.createObjectURL(file);
+      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = URL.createObjectURL(file);
+      player.src = currentAudioUrl;
       player.style.display = 'block';
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      document.getElementById('audioInfo').textContent =
+        `${sourceLabel}: ${file.name} • ${sizeMb} MB. Audio siap diputar atau dikirim untuk transkripsi.`;
+    }
+
+    function handleAudioFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('audio/') && !/\\.(mp3|wav|m4a|aac|ogg|webm)$/i.test(file.name)) {
+        alert('Pilih berkas audio yang valid (MP3, WAV, M4A, AAC, OGG, atau WEBM).');
+        event.target.value = '';
+        return;
+      }
+      setAudioForPreview(file, 'File unggahan');
+    }
+
+    function formatRecordingTime(ms) {
+      const total = Math.floor(ms / 1000);
+      const h = String(Math.floor(total / 3600)).padStart(2, '0');
+      const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+      const sec = String(total % 60).padStart(2, '0');
+      return `${h}:${m}:${sec}`;
+    }
+
+    function updateRecordingClock() {
+      const nowElapsed = recordingElapsedMs + (mediaRecorder && mediaRecorder.state === 'recording' ? Date.now() - recordingStartedAt : 0);
+      document.getElementById('recorderTimer').textContent = formatRecordingTime(nowElapsed);
+    }
+
+    async function startAudioRecording() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+        alert('Perekaman tidak didukung browser ini. Buka melalui Chrome/Edge dan pastikan menggunakan HTTPS.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recordedAudioChunks = [];
+        const preferredType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+        mediaRecorder = new MediaRecorder(stream, preferredType ? { mimeType: preferredType } : undefined);
+        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size) recordedAudioChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const mime = mediaRecorder.mimeType || 'audio/webm';
+          const ext = mime.includes('mp4') ? 'm4a' : 'webm';
+          const blob = new Blob(recordedAudioChunks, { type: mime });
+          const file = new File([blob], `Rekaman_Rapat_${new Date().toISOString().replace(/[:.]/g,'-')}.${ext}`, { type: mime });
+          setAudioForPreview(file, 'Rekaman langsung');
+          stream.getTracks().forEach(track => track.stop());
+          document.getElementById('recorderState').textContent = 'Status: Rekaman selesai dan siap diproses';
+          setRecorderButtons('stopped');
+        };
+        mediaRecorder.start(1000);
+        recordingElapsedMs = 0;
+        recordingStartedAt = Date.now();
+        recordingTimerInterval = setInterval(updateRecordingClock, 500);
+        document.getElementById('recorderState').textContent = 'Status: Sedang merekam';
+        setRecorderButtons('recording');
+        updateRecordingClock();
+      } catch (err) {
+        alert('Mikrofon tidak dapat diakses. Periksa izin mikrofon browser dan coba kembali.');
+      }
+    }
+
+    function setRecorderButtons(state) {
+      document.getElementById('btnStartRecord').disabled = state === 'recording' || state === 'paused';
+      document.getElementById('btnPauseRecord').disabled = state !== 'recording';
+      document.getElementById('btnResumeRecord').disabled = state !== 'paused';
+      document.getElementById('btnStopRecord').disabled = state !== 'recording' && state !== 'paused';
+      document.getElementById('btnStartRecord').textContent = state === 'stopped' ? '● Rekam Ulang' : '● Rekam';
+    }
+
+    function pauseAudioRecording() {
+      if (!mediaRecorder || mediaRecorder.state !== 'recording') return;
+      recordingElapsedMs += Date.now() - recordingStartedAt;
+      mediaRecorder.pause();
+      document.getElementById('recorderState').textContent = 'Status: Dijeda';
+      setRecorderButtons('paused');
+      updateRecordingClock();
+    }
+
+    function resumeAudioRecording() {
+      if (!mediaRecorder || mediaRecorder.state !== 'paused') return;
+      mediaRecorder.resume();
+      recordingStartedAt = Date.now();
+      document.getElementById('recorderState').textContent = 'Status: Sedang merekam';
+      setRecorderButtons('recording');
+    }
+
+    function stopAudioRecording() {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+      if (mediaRecorder.state === 'recording') recordingElapsedMs += Date.now() - recordingStartedAt;
+      clearInterval(recordingTimerInterval);
+      mediaRecorder.stop();
+      document.getElementById('recorderTimer').textContent = formatRecordingTime(recordingElapsedMs);
+    }
+
+    async function transcribeSelectedAudio() {
+      if (!selectedAudioFile) {
+        alert('Silakan rekam rapat atau unggah file audio terlebih dahulu.');
+        return;
+      }
+      if (!TRANSCRIPTION_ENDPOINT) {
+        alert('Audio sudah siap. Untuk mengubah file audio menjadi transkrip otomatis, masih diperlukan alamat layanan transkripsi AI. Setelah backend/Apps Script disiapkan, URL-nya dimasukkan pada konstanta TRANSCRIPTION_ENDPOINT.');
+        return;
+      }
+      const btn = document.getElementById('btnTranscribeAudio');
+      btn.disabled = true;
+      btn.textContent = 'Memproses audio...';
+      try {
+        const formData = new FormData();
+        formData.append('audio', selectedAudioFile, selectedAudioFile.name);
+        formData.append('language', 'id');
+        const response = await fetch(TRANSCRIPTION_ENDPOINT, { method: 'POST', body: formData });
+        if (!response.ok) throw new Error(`Server mengembalikan status ${response.status}`);
+        const result = await response.json();
+        const transcript = result.transcript || result.text || '';
+        if (!transcript.trim()) throw new Error('Teks transkrip kosong.');
+        const area = document.getElementById('inputTranscript');
+        area.value = area.value.trim() ? area.value.trim() + '\\n\\n' + transcript.trim() : transcript.trim();
+        alert('Transkripsi selesai. Silakan periksa dan edit teks sebelum mengolah pointer.');
+      } catch (err) {
+        alert('Transkripsi belum berhasil: ' + err.message + '. Periksa koneksi dan konfigurasi layanan transkripsi.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ubah Audio Menjadi Teks';
+      }
     }
 
     function handlePhotosUpload(event) {
@@ -1039,6 +1239,17 @@
       document.getElementById('inputAgenda').value = '';
       document.getElementById('inputAttendees').value = '';
       document.getElementById('inputTranscript').value = '';
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+      clearInterval(recordingTimerInterval);
+      selectedAudioFile = null;
+      document.getElementById('audioFile').value = '';
+      document.getElementById('audioPlayer').removeAttribute('src');
+      document.getElementById('audioPlayer').style.display = 'none';
+      document.getElementById('audioInfo').textContent = 'Belum ada file audio dipilih.';
+      document.getElementById('recorderState').textContent = 'Status: Belum merekam';
+      document.getElementById('recorderTimer').textContent = '00:00:00';
+      recordingElapsedMs = 0;
+      setRecorderButtons('stopped');
       document.getElementById('inputInstansiFooter').value = '';
       document.getElementById('inputLeftPrefix').value = 'Mengetahui,';
       document.getElementById('inputRightPrefix').value = '';
@@ -1064,7 +1275,7 @@
       applyStoredKop();
       clearAllData();
       if (sessionStorage.getItem(SESSION_AUTH_KEY) !== '1') {
-        document.getElementById('loginPasswordInput').focus();
+        document.getElementById('loginUsernameInput').focus();
       }
     });
   </script>
