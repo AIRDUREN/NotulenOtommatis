@@ -343,7 +343,7 @@
       <div class="app-title">
         <div>
           <h1>Generator Notulensi Desa Air Duren</h1>
-          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka</span>
+          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka - Provinsi Kep. Bangka Belitung</span>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -599,6 +599,7 @@
     </main>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script>
     // UBAH PASSWORD AKSES GENERATOR SECARA MANUAL DI SINI
     // Tempel URL Web App Apps Script setelah deployment.
@@ -692,14 +693,18 @@
       document.getElementById('loginUsernameInput').focus();
     }
 
-    function savePdfToDrive() {
+    async function savePdfToDrive() {
       if (!sessionStorage.getItem(SESSION_AUTH_KEY)) { alert('Silakan login terlebih dahulu.'); return; }
       if (!GOOGLE_SCRIPT_URL.startsWith('https://script.google.com/macros/s/')) {
         alert('URL Google Apps Script belum dipasang.'); return;
       }
+      if (typeof html2pdf === 'undefined') {
+        alert('Fitur unduh PDF belum termuat. Periksa koneksi internet lalu coba kembali.'); return;
+      }
       updateDocument();
       const title = document.getElementById('inputDocTitle').value.trim() || 'NOTULENSI KEGIATAN';
       const date = document.getElementById('inputDate').value || '';
+      const safeFileName = (title + ' - ' + (date || 'notulensi')).replace(/[\\/:*?"<>|]/g, '-');
       const styles = Array.from(document.querySelectorAll('style')).map(el => el.innerHTML).join('\n');
       const mainPage = document.getElementById('mainDocumentPage').outerHTML;
       const photoPage = document.getElementById('photoDocumentPage').style.display !== 'none'
@@ -707,6 +712,29 @@
       const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>' + styles +
         '\n@page{size:A4;margin:30mm} body{margin:0;background:#fff} .a4-page{box-shadow:none!important;margin:0!important;} </style></head><body>' +
         mainPage + photoPage + '</body></html>';
+
+      // Buat salinan PDF di browser agar langsung terunduh ke perangkat.
+      const downloadRoot = document.createElement('div');
+      downloadRoot.innerHTML = '<style>' + styles + '</style>' + mainPage + photoPage;
+      downloadRoot.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1;';
+      document.body.appendChild(downloadRoot);
+      try {
+        await html2pdf().set({
+          margin: 0,
+          filename: safeFileName + '.pdf',
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+          pagebreak: { mode: ['css', 'legacy'] }
+        }).from(downloadRoot).save();
+      } catch (err) {
+        console.error(err);
+        alert('PDF belum berhasil diunduh ke perangkat. Proses penyimpanan ke Google Drive tetap akan dicoba.');
+      } finally {
+        downloadRoot.remove();
+      }
+
+      // Kirim dokumen yang sama ke Apps Script untuk disimpan di Google Drive.
       const payload = {
         action: 'savePdf', username: sessionStorage.getItem(SESSION_AUTH_KEY),
         title, date,
@@ -723,7 +751,7 @@
       let frame = document.getElementById('notulenSaveFrame');
       if (!frame) { frame = document.createElement('iframe'); frame.name = 'notulenSaveFrame'; frame.id = 'notulenSaveFrame'; frame.style.display = 'none'; document.body.appendChild(frame); }
       document.body.appendChild(form); form.submit(); form.remove();
-      alert('PDF sedang dibuat dan disimpan ke Google Drive. Setelah beberapa saat, tautannya akan tercatat pada sheet Arsip Notulensi.');
+      alert('PDF telah diproses untuk diunduh ke perangkat dan sedang disimpan ke Google Drive. Periksa sheet Arsip Notulensi untuk tautan Drive.');
     }
 
     function formatIndonesianDate(isoDateStr) {
