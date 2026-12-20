@@ -323,7 +323,7 @@
   <!-- Layar Login Password -->
   <div id="authOverlay" class="auth-overlay">
     <form class="auth-card" onsubmit="handleLoginSubmit(event)">
-      <h2>Login Generator Notulensi</h2>
+      <h2>Login Generator Notulensi Air Duren</h2>
       <p>Masuk menggunakan akun yang terdaftar pada Spreadsheet Pengguna.</p>
       <div class="auth-input-wrap">
         <input type="text" id="loginUsernameInput" placeholder="Username" autocomplete="username" required style="padding-right:12px;" />
@@ -343,7 +343,7 @@
       <div class="app-title">
         <div>
           <h1>Generator Notulensi Desa Air Duren</h1>
-          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka - Provinsi Kep. Bangka Belitung</span>
+          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka Provinsi Kepulauan Bangka Belitung</span>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -701,40 +701,51 @@
       if (typeof html2pdf === 'undefined') {
         alert('Fitur unduh PDF belum termuat. Periksa koneksi internet lalu coba kembali.'); return;
       }
+
       updateDocument();
       const title = document.getElementById('inputDocTitle').value.trim() || 'NOTULENSI KEGIATAN';
       const date = document.getElementById('inputDate').value || '';
       const safeFileName = (title + ' - ' + (date || 'notulensi')).replace(/[\\/:*?"<>|]/g, '-');
-      const styles = Array.from(document.querySelectorAll('style')).map(el => el.innerHTML).join('\n');
-      const mainPage = document.getElementById('mainDocumentPage').outerHTML;
-      const photoPage = document.getElementById('photoDocumentPage').style.display !== 'none'
-        ? document.getElementById('photoDocumentPage').outerHTML : '';
+      const mainElement = document.getElementById('mainDocumentPage');
+      const photoElement = document.getElementById('photoDocumentPage');
+      const styles = Array.from(document.querySelectorAll('style')).map(el => el.textContent).join('\n');
+      const includePhotos = photoElement && photoElement.style.display !== 'none';
+
+      // Siapkan dokumen utuh untuk Drive. Elemen disalin setelah updateDocument().
+      const mainPage = mainElement.outerHTML;
+      const photoPage = includePhotos ? photoElement.outerHTML : '';
       const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>' + styles +
-        '\n@page{size:A4;margin:30mm} body{margin:0;background:#fff} .a4-page{box-shadow:none!important;margin:0!important;} </style></head><body>' +
+        '\n@page{size:A4;margin:0} html,body{margin:0;padding:0;background:#fff} .a4-page{box-shadow:none!important;margin:0!important;} </style></head><body>' +
         mainPage + photoPage + '</body></html>';
 
-      // Buat salinan PDF di browser agar langsung terunduh ke perangkat.
+      // Buat salinan yang terlihat di DOM. html2pdf/html2canvas sering menghasilkan
+      // halaman putih jika sumbernya berupa elemen off-screen atau hidden.
       const downloadRoot = document.createElement('div');
-      downloadRoot.innerHTML = '<style>' + styles + '</style>' + mainPage + photoPage;
-      downloadRoot.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;background:#fff;z-index:-1;';
+      downloadRoot.className = 'pdf-download-root';
+      downloadRoot.innerHTML = '<style>' + styles + '\n.pdf-download-root{display:block!important;position:relative!important;width:210mm!important;background:#fff!important;color:#000!important;overflow:visible!important;} .pdf-download-root .a4-page{display:block!important;visibility:visible!important;opacity:1!important;box-shadow:none!important;margin:0!important;break-after:page;page-break-after:always;} .pdf-download-root .photo-page-break{display:block!important;} </style>' + mainPage + (includePhotos ? photoPage.replace('style="display:none;"', 'style="display:block;"') : '');
+      downloadRoot.style.cssText = 'position:relative;display:block;width:210mm;background:#fff;color:#000;z-index:2147483647;margin:0;padding:0;';
       document.body.appendChild(downloadRoot);
+
       try {
-        await html2pdf().set({
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const pdfOptions = {
           margin: 0,
           filename: safeFileName + '.pdf',
           image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
           jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
           pagebreak: { mode: ['css', 'legacy'] }
-        }).from(downloadRoot).save();
+        };
+        await html2pdf().set(pdfOptions).from(downloadRoot).save();
       } catch (err) {
-        console.error(err);
-        alert('PDF belum berhasil diunduh ke perangkat. Proses penyimpanan ke Google Drive tetap akan dicoba.');
+        console.error('Gagal membuat PDF lokal:', err);
+        alert('PDF belum berhasil diunduh. Periksa koneksi internet atau izinkan unduhan dari browser. Penyimpanan ke Google Drive tetap akan dicoba.');
       } finally {
         downloadRoot.remove();
       }
 
-      // Kirim dokumen yang sama ke Apps Script untuk disimpan di Google Drive.
+      // Kirim dokumen ke Apps Script agar PDF tetap tersimpan di Google Drive.
       const payload = {
         action: 'savePdf', username: sessionStorage.getItem(SESSION_AUTH_KEY),
         title, date,
@@ -747,11 +758,16 @@
       };
       const form = document.createElement('form');
       form.method = 'POST'; form.action = GOOGLE_SCRIPT_URL; form.target = 'notulenSaveFrame'; form.style.display = 'none';
-      const field = document.createElement('textarea'); field.name = 'payload'; field.value = JSON.stringify(payload); form.appendChild(field);
+      // Apps Script doPost membaca seluruh data dari parameter bernama 'payload'.
+      // Kirim sebagai satu JSON utuh agar Drive dan sheet Arsip Notulensi terisi.
+      const payloadField = document.createElement('textarea');
+      payloadField.name = 'payload';
+      payloadField.value = JSON.stringify(payload);
+      form.appendChild(payloadField);
       let frame = document.getElementById('notulenSaveFrame');
       if (!frame) { frame = document.createElement('iframe'); frame.name = 'notulenSaveFrame'; frame.id = 'notulenSaveFrame'; frame.style.display = 'none'; document.body.appendChild(frame); }
       document.body.appendChild(form); form.submit(); form.remove();
-      alert('PDF telah diproses untuk diunduh ke perangkat dan sedang disimpan ke Google Drive. Periksa sheet Arsip Notulensi untuk tautan Drive.');
+      alert('Perintah pembuatan PDF telah dikirim. Salinan lokal akan diunduh jika browser mengizinkan; salinan Drive akan tercatat pada Arsip Notulensi setelah server selesai memproses.');
     }
 
     function formatIndonesianDate(isoDateStr) {
