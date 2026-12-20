@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Generator Notulensi
-    - Desa Air Duren</title>
+  <title>Generator Notulensi - Desa Air Duren</title>
   <style>
     :root {
       --bg-app: #eef2f6;
@@ -344,15 +343,15 @@
       <div class="app-title">
         <div>
           <h1>Generator Notulensi Desa Air Duren</h1>
-          <span>Pemerintah Desa Air Duren Kec. Mendo Barat Kabupaten Bangka</span>
+          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka</span>
         </div>
       </div>
       <div class="toolbar-actions">
         <button type="button" class="btn btn-light" onclick="logoutGenerator()">Kunci / Keluar</button>
-        <button type="button" class="btn btn-light" onclick="saveNotulenToDrive()">Simpan ke Google Drive</button>
+        
         <button type="button" class="btn btn-light" onclick="clearAllData()">Kosongkan Form</button>
         <button type="button" class="btn btn-white" onclick="exportToWord()">Unduh Word (.doc)</button>
-        <button type="button" class="btn btn-white" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button type="button" class="btn btn-white" onclick="savePdfToDrive()">Cetak / Simpan PDF</button>
       </div>
     </header>
 
@@ -603,7 +602,7 @@
   <script>
     // UBAH PASSWORD AKSES GENERATOR SECARA MANUAL DI SINI
     // Tempel URL Web App Apps Script setelah deployment.
-    const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxsohf1nLItgUE4fHlagV4SMpgnVgtqkyTLtQeijUF0XISavj9xIKNqmrBGULoXwiEy/exec';
+    const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxiF2N3wwALInbzin_sUIh8Pi9phtrCAB5HTIjX6RxGRCOTLG6qTwjRM6UbtivxwfTH/exec';
     // Isi dengan URL layanan transkripsi AI (misalnya endpoint Apps Script/backend) setelah disiapkan.
     // Jangan menaruh API key rahasia langsung di file HTML/GitHub Pages.
     const TRANSCRIPTION_ENDPOINT = '';
@@ -693,20 +692,30 @@
       document.getElementById('loginUsernameInput').focus();
     }
 
-    function saveNotulenToDrive() {
+    function savePdfToDrive() {
       if (!sessionStorage.getItem(SESSION_AUTH_KEY)) { alert('Silakan login terlebih dahulu.'); return; }
+      if (!GOOGLE_SCRIPT_URL.startsWith('https://script.google.com/macros/s/')) {
+        alert('URL Google Apps Script belum dipasang.'); return;
+      }
+      updateDocument();
       const title = document.getElementById('inputDocTitle').value.trim() || 'NOTULENSI KEGIATAN';
       const date = document.getElementById('inputDate').value || '';
+      const styles = Array.from(document.querySelectorAll('style')).map(el => el.innerHTML).join('\n');
+      const mainPage = document.getElementById('mainDocumentPage').outerHTML;
+      const photoPage = document.getElementById('photoDocumentPage').style.display !== 'none'
+        ? document.getElementById('photoDocumentPage').outerHTML : '';
+      const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>' + styles +
+        '\n@page{size:A4;margin:30mm} body{margin:0;background:#fff} .a4-page{box-shadow:none!important;margin:0!important;} </style></head><body>' +
+        mainPage + photoPage + '</body></html>';
       const payload = {
-        action: 'saveNotulen', username: sessionStorage.getItem(SESSION_AUTH_KEY),
-        title: title, date: date,
+        action: 'savePdf', username: sessionStorage.getItem(SESSION_AUTH_KEY),
+        title, date,
         agenda: document.getElementById('inputAgenda').value.trim(),
         place: document.getElementById('inputPlace').value.trim(),
         meetingTime: document.getElementById('inputTime').value.trim(),
         attendees: document.getElementById('inputAttendees').value.trim(),
         documentNumber: document.getElementById('inputDocNumber').value.trim(),
-        pointers: pointersData,
-        html: '<html><head><meta charset="utf-8"><style>body{font-family:Arial;font-size:11pt;line-height:1.5} .a4-page{width:210mm;min-height:297mm;padding:30mm;box-sizing:border-box} .hasil-list li{text-align:justify;margin-bottom:6pt}</style></head><body>' + document.getElementById('mainDocumentPage').outerHTML + (document.getElementById('photoDocumentPage').style.display !== 'none' ? document.getElementById('photoDocumentPage').outerHTML : '') + '</body></html>'
+        pointers: pointersData, html
       };
       const form = document.createElement('form');
       form.method = 'POST'; form.action = GOOGLE_SCRIPT_URL; form.target = 'notulenSaveFrame'; form.style.display = 'none';
@@ -714,7 +723,7 @@
       let frame = document.getElementById('notulenSaveFrame');
       if (!frame) { frame = document.createElement('iframe'); frame.name = 'notulenSaveFrame'; frame.id = 'notulenSaveFrame'; frame.style.display = 'none'; document.body.appendChild(frame); }
       document.body.appendChild(form); form.submit(); form.remove();
-      alert('Permintaan penyimpanan dikirim. Periksa sheet Arsip Notulensi dan folder Google Drive setelah beberapa saat.');
+      alert('PDF sedang dibuat dan disimpan ke Google Drive. Setelah beberapa saat, tautannya akan tercatat pada sheet Arsip Notulensi.');
     }
 
     function formatIndonesianDate(isoDateStr) {
