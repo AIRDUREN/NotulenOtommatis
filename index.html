@@ -241,10 +241,11 @@
     .preview-badge { background: #dbeafe; color: #1e40af; font-size: 0.78rem; font-weight: 600; padding: 6px 14px; border-radius: 20px; }
 
     .a4-page {
+      box-sizing: border-box;
       width: 210mm;
       min-height: 297mm;
       background: #ffffff;
-      padding: 30mm 30mm 30mm 30mm;
+      padding: 20mm 30mm 30mm 30mm;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
       font-family: Arial, Helvetica, sans-serif;
       font-size: 11pt;
@@ -342,8 +343,8 @@
     <header class="app-header">
       <div class="app-title">
         <div>
-          <h1>Generator Notulensi Desa Air Duren</h1>
-          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka Provinsi Kepulauan Bangka Belitung</span>
+          <h1>NOTULENSI DESA AIR DUREN</h1>
+          <span>Pemerintah Desa Air Duren Kecamatan Mendo Barat Kabupaten Bangka - Bangka Belitung</span>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -715,6 +716,11 @@
       const mainPage = mainElement.outerHTML;
       const photoPage = includePhotos ? photoElement.outerHTML : '';
       const html = '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>' + styles +
+  '\n@page { size: A4 portrait; margin: 0 !important; }' +
+  '\nhtml, body { margin: 0; padding: 0; background: #fff; }' +
+  '\n.a4-page { box-sizing: border-box !important; padding: 20mm 30mm 30mm 30mm !important; box-shadow: none !important; margin: 0 !important; }' +
+  '</style></head><body>' +
+  mainPage + photoPage + '</body></html>';
         '\n@page{size:A4;margin:0} html,body{margin:0;padding:0;background:#fff} .a4-page{box-shadow:none!important;margin:0!important;} </style></head><body>' +
         mainPage + photoPage + '</body></html>';
 
